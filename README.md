@@ -4,7 +4,7 @@
 **ISYE 3803 · Fall 2026 · Final Project**
 Team: Bradley Burgess · Thavaisya Ananth · Yair Hojberg
 
-> **Status:** Repository scaffold only. Module files contain function signatures and TODOs; nothing is implemented yet. See [`docs/proposal.pdf`](docs/proposal.pdf) for the approved proposal.
+> **Status:** All three models implemented and reproducible end-to-end via `bash scripts/run_all.sh`. Test-set results: majority 0.013 acc / 0.0003 macro-F1, TF-IDF+LR 0.894 / 0.894, embedding+LR 0.931 / 0.931. See [`docs/proposal.pdf`](docs/proposal.pdf) for the approved proposal.
 
 ---
 
@@ -87,11 +87,11 @@ bash scripts/run_all.sh
 
 ## Deliverables checklist
 
-- [ ] Reproducible code for all three models
-- [ ] Test-set results table (accuracy, macro-F1)
-- [ ] Learning-curve plot (macro-F1 vs. examples/class, error bars)
-- [ ] Top-10 confused intent pairs with example queries
-- [ ] README reproduces all results
+- [x] Reproducible code for all three models
+- [x] Test-set results table (accuracy, macro-F1)
+- [x] Learning-curve plot (macro-F1 vs. examples/class, error bars)
+- [x] Top-10 confused intent pairs with example queries
+- [x] README reproduces all results
 - [ ] Report — **Dec 3**
 - [ ] Presentation — **Dec 8** (equal speaking parts)
 

@@ -1,0 +1,11 @@
+label_a,label_b,count,examples
+verify_my_identity,why_verify_identity,9,"[""I won't verify my identity."", 'What other methods are there to verify my identity?', 'Do I need to verify my identity?']"
+balance_not_updated_after_bank_transfer,transfer_not_received_by_recipient,8,"[""The transfer I did hasn't arrived"", 'how long do money transfers take?', 'Where is the transfer I started?']"
+top_up_failed,top_up_reverted,8,"[""My top-up showed as complete, but it's no longer there! What's going on here?"", ""The app wouldn't accept my top up."", 'I believe my money did not go through with my top up, was there a problem on your end?']"
+unable_to_verify_identity,verify_my_identity,7,"['I cannot verify my identity', ""I can't verify my identity."", 'What do i need to verify my id?']"
+balance_not_updated_after_bank_transfer,pending_transfer,6,"['Why is my transfer not done yet?', ""I transferred money yesterday, but it still isn't available?"", ""Someone transferred money to me and it doesn't show""]"
+card_acceptance,card_not_working,6,"[""I can't use my card."", 'I am traveling to Germany, Will I be able to use my card there?', 'Where should my card work?']"
+card_payment_wrong_exchange_rate,wrong_exchange_rate_for_cash_withdrawal,6,"['The exchange rate seems off on this transaction', 'How can I check the exchange rate applied to my transaction?', 'Can you look to make sure the exchange rate is correct']"
+exchange_via_app,fiat_currency_support,5,"['How do I change currencies to euros?', 'Am I able to exchange currencies?', 'I want to make a currency exchange to EU.']"
+get_physical_card,pin_blocked,5,"['Where can I view my PIN?', 'Will you reinstate my PIN?', 'Can I reactivate my PIN?']"
+pending_top_up,top_up_failed,5,"[""My card was topped this morning but I can't see the funds. Why didn't it complete?"", ""OMG!  I'm trying to load my card and it wont top up!  I desperately need the money either on my card or in my bank, where is it?"", ""It doesn't look like the top-up completed.""]"
