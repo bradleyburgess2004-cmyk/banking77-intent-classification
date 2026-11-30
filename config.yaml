@@ -1,0 +1,45 @@
+# Single source of truth for every experiment setting.
+# Change values here, never hard-code them in src/.
+
+paths:
+  train: data/raw/train.csv
+  test: data/raw/test.csv
+  categories: data/raw/categories.json
+  processed: data/processed
+  figures: results/figures
+  tables: results/tables
+  predictions: results/predictions
+
+split:
+  dev_fraction: 0.10          # stratified, carved from official train
+  seed: 3803
+
+learning_curve:
+  examples_per_class: [5, 10, 25, 50, all]
+  n_repeats: 5
+  seeds: [0, 1, 2, 3, 4]       # one per repeat; identical subsamples for both models
+
+tfidf:
+  lowercase: true
+  grid:                        # tuned on dev only
+    ngram_range: [[1, 1], [1, 2]]
+    min_df: [1, 2]
+    C: [0.1, 1.0, 10.0, 100.0]
+
+embedding:
+  model_name: sentence-transformers/all-MiniLM-L6-v2
+  batch_size: 64
+  normalize: true
+  grid:
+    C: [0.1, 1.0, 10.0, 100.0]
+
+logistic_regression:
+  max_iter: 2000
+  solver: lbfgs                # multinomial by default for >2 classes
+
+evaluation:
+  metrics: [accuracy, macro_f1]
+  top_confused_pairs: 10
+
+# Fallback if sentence-transformers is unavailable: "glove" or "lsa"
+fallback_dense: lsa

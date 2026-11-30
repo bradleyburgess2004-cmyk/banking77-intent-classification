@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.ipynb_checkpoints/
+
+# Generated data (keep the shared dev split indices)
+data/processed/*
+!data/processed/.gitkeep
+!data/processed/dev_indices.json
+
+# Model caches
+*.npy
+*.pt
+.cache/
+models/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.synctex.gz
