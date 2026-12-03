@@ -11,13 +11,14 @@
 Usage:  python -m src.error_analysis
 """
 import os
+import re
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
-from sklearn.metrics import confusion_matrix
+from sklearn.metrics import classification_report, confusion_matrix
 
 from src.data import load_config
 
@@ -108,6 +109,141 @@ def disagreement_examples(pred_tfidf_csv: str, pred_emb_csv: str):
     return paraphrase_failures, keyword_confusions
 
 
+def per_class_metrics(pred_tfidf_csv: str, pred_emb_csv: str) -> pd.DataFrame:
+    """Per-class precision / recall / F1 for both models side by side
+    (proposal Section 4), computed from the saved test predictions so the
+    test set is not re-read. Sorted by embedding F1 gain over TF-IDF."""
+    frames = []
+    for name, path in [("tfidf", pred_tfidf_csv), ("emb", pred_emb_csv)]:
+        df = pd.read_csv(path)
+        rep = classification_report(df["true"], df["pred"], output_dict=True, zero_division=0)
+        rows = {k: v for k, v in rep.items() if k not in ("accuracy", "macro avg", "weighted avg")}
+        out = pd.DataFrame(rows).T[["precision", "recall", "f1-score"]]
+        out.columns = [f"precision_{name}", f"recall_{name}", f"f1_{name}"]
+        frames.append(out)
+    merged = frames[0].join(frames[1])
+    merged["f1_gain_emb"] = merged["f1_emb"] - merged["f1_tfidf"]
+    merged.index.name = "intent"
+    return merged.sort_values("f1_gain_emb", ascending=False)
+
+
+_TOKEN = re.compile(r"[a-z0-9']+")
+# Negation cues; note "n't" catches hasn't / didn't / can't etc.
+_NEGATION = re.compile(r"n't|\bnot\b|\bnever\b|\bno\b|\bnon\b|cannot", re.IGNORECASE)
+
+
+def _tokens(text: str) -> set:
+    return set(_TOKEN.findall(text.lower()))
+
+
+def word_overlap_with_true_class(texts, true_labels, train_csv: str):
+    """For each test query, the highest word-level Jaccard similarity to any
+    TRAINING query of its true intent. Low values = the query is phrased
+    unlike anything the model saw for that intent (a paraphrase)."""
+    train = pd.read_csv(train_csv)
+    by_class = {}
+    for text, cat in zip(train["text"], train["category"]):
+        by_class.setdefault(cat, []).append(_tokens(text))
+    scores = []
+    for text, label in zip(texts, true_labels):
+        q = _tokens(text)
+        scores.append(max((len(q & t) / len(q | t) for t in by_class.get(label, []) if q | t), default=0.0))
+    return scores
+
+
+def error_type_summary(pred_tfidf_csv: str, pred_emb_csv: str, train_csv: str):
+    """Error rate of each model by (a) word-overlap quartile with the true
+    intent's training queries and (b) presence of a negation cue."""
+    t = pd.read_csv(pred_tfidf_csv)
+    e = pd.read_csv(pred_emb_csv)
+    df = t.merge(e, on=["text", "true"], suffixes=("_tfidf", "_emb"))
+    df["tfidf_wrong"] = df["pred_tfidf"] != df["true"]
+    df["emb_wrong"] = df["pred_emb"] != df["true"]
+    df["overlap"] = word_overlap_with_true_class(df["text"], df["true"], train_csv)
+    df["overlap_quartile"] = pd.qcut(df["overlap"], 4, labels=["Q1 (lowest)", "Q2", "Q3", "Q4 (highest)"])
+    df["has_negation"] = df["text"].str.contains(_NEGATION)
+
+    def _summ(groupcol):
+        g = df.groupby(groupcol, observed=True)
+        return pd.DataFrame({
+            "n": g.size(),
+            "median_overlap": g["overlap"].median().round(3),
+            "tfidf_error_pct": (g["tfidf_wrong"].mean() * 100).round(1),
+            "emb_error_pct": (g["emb_wrong"].mean() * 100).round(1),
+        })
+
+    by_overlap = _summ("overlap_quartile")
+    by_negation = _summ("has_negation")
+    return by_overlap, by_negation
+
+
+def combined_confused_pairs(pred_tfidf_csv: str, pred_emb_csv: str, n: int = 10) -> pd.DataFrame:
+    """Union of each model's top-n confused pairs, with BOTH models' counts
+    for every pair, so the two can be compared row by row."""
+    counts = {}
+    for name, path in [("tfidf", pred_tfidf_csv), ("emb", pred_emb_csv)]:
+        df = pd.read_csv(path)
+        wrong = df[df["true"] != df["pred"]]
+        pairs = [tuple(sorted(p)) for p in zip(wrong["true"], wrong["pred"])]
+        counts[name] = pd.Series(pairs, dtype=object).value_counts()
+    top = set(counts["tfidf"].head(n).index) | set(counts["emb"].head(n).index)
+    rows = [{"label_a": a, "label_b": b,
+             "tfidf_count": int(counts["tfidf"].get((a, b), 0)),
+             "emb_count": int(counts["emb"].get((a, b), 0))} for a, b in top]
+    out = pd.DataFrame(rows)
+    out["total"] = out["tfidf_count"] + out["emb_count"]
+    return out.sort_values(["total", "tfidf_count"], ascending=False).reset_index(drop=True)
+
+
+def model_agreement_summary(pred_tfidf_csv: str, pred_emb_csv: str, train_csv: str) -> pd.DataFrame:
+    """How often the two models agree, plus median word overlap per group
+    (cited in report Section 5.1 and 5.3)."""
+    t = pd.read_csv(pred_tfidf_csv)
+    e = pd.read_csv(pred_emb_csv)
+    df = t.merge(e, on=["text", "true"], suffixes=("_tfidf", "_emb"))
+    tw = df["pred_tfidf"] != df["true"]
+    ew = df["pred_emb"] != df["true"]
+    overlap = pd.Series(word_overlap_with_true_class(df["text"], df["true"], train_csv))
+    groups = {
+        "both_right": ~tw & ~ew,
+        "tfidf_only_wrong": tw & ~ew,
+        "emb_only_wrong": ew & ~tw,
+        "both_wrong": tw & ew,
+        "both_wrong_same_pred": tw & ew & (df["pred_tfidf"] == df["pred_emb"]),
+    }
+    return pd.DataFrame([
+        {"group": g, "n": int(mask.sum()), "median_overlap": round(float(overlap[mask.values].median()), 3)}
+        for g, mask in groups.items()
+    ])
+
+
+def plot_errors_by_overlap(by_overlap: pd.DataFrame, out_path: str):
+    """Grouped bars: each model's error rate by word-overlap quartile."""
+    from src.learning_curve import MODEL_COLORS
+
+    labels = [str(i) for i in by_overlap.index]
+    xs = range(len(labels))
+    w = 0.38
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    bt = ax.bar([x - w / 2 for x in xs], by_overlap["tfidf_error_pct"], w,
+                label="tfidf", color=MODEL_COLORS["tfidf"])
+    be = ax.bar([x + w / 2 for x in xs], by_overlap["emb_error_pct"], w,
+                label="embedding", color=MODEL_COLORS["embedding"])
+    for bars in (bt, be):
+        for b in bars:
+            ax.annotate(f"{b.get_height():.1f}%", (b.get_x() + b.get_width() / 2, b.get_height()),
+                        xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)
+    ax.set_xticks(list(xs))
+    ax.set_xticklabels(labels)
+    ax.set_xlabel("word overlap with training queries of the true intent (quartile)")
+    ax.set_ylabel("test error rate (%)")
+    ax.set_title("Errors by word overlap: TF-IDF falls behind on unfamiliar wording")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(out_path)
+    plt.close(fig)
+
+
 def _confusion_matrix_figure(y_true, y_pred, labels, out_path, title):
     cm = confusion_matrix(y_true, y_pred, labels=labels)
     # Scale figure size with the number of labels so the heatmap stays
@@ -180,5 +316,26 @@ if __name__ == "__main__":
         print(paraphrase_failures.head(5).to_string(index=False))
         print(f"\nKeyword confusions (embedding wrong, tfidf right): {len(keyword_confusions)}")
         print(keyword_confusions.head(5).to_string(index=False))
+
+        # Save so the report can cite them (team rule: every number comes from results/).
+        paraphrase_failures.to_csv(os.path.join(tables_dir, "tfidf_only_errors.csv"), index=False)
+        keyword_confusions.to_csv(os.path.join(tables_dir, "embedding_only_errors.csv"), index=False)
+
+        combined_confused_pairs(tfidf_csv, emb_csv, n=n).to_csv(
+            os.path.join(tables_dir, "confused_pairs_combined.csv"), index=False)
+
+        per_class = per_class_metrics(tfidf_csv, emb_csv)
+        per_class.round(4).to_csv(os.path.join(tables_dir, "per_class_metrics.csv"))
+
+        by_overlap, by_negation = error_type_summary(tfidf_csv, emb_csv, cfg["paths"]["train"])
+        by_overlap.to_csv(os.path.join(tables_dir, "errors_by_word_overlap.csv"))
+        plot_errors_by_overlap(by_overlap, os.path.join(figures_dir, "errors_by_word_overlap.png"))
+        model_agreement_summary(tfidf_csv, emb_csv, cfg["paths"]["train"]).to_csv(
+            os.path.join(tables_dir, "model_agreement_summary.csv"), index=False)
+        by_negation.to_csv(os.path.join(tables_dir, "errors_by_negation.csv"))
+        print("\nError rate by word overlap with true intent's training queries:")
+        print(by_overlap.to_string())
+        print("\nError rate by negation cue:")
+        print(by_negation.to_string())
     else:
         print("Skipping disagreement_examples: tfidf/embedding predictions not found")
