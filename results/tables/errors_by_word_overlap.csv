@@ -1,0 +1,5 @@
+overlap_quartile,n,median_overlap,tfidf_error_pct,emb_error_pct
+Q1 (lowest),783,0.385,26.3,16.1
+Q2,764,0.5,9.7,6.3
+Q3,811,0.643,4.2,3.6
+Q4 (highest),722,0.81,1.7,1.4
